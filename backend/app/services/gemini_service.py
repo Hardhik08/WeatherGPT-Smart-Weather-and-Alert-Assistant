@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any
 
 from flask import current_app
@@ -64,28 +65,48 @@ def _call_gemini(
     config = types.GenerateContentConfig(**config_kwargs)
 
     last_error: Exception | None = None
+    # Retry budget per model for transient overload errors (503 / 429).
+    _RETRY_STATUSES = {429, 503}
+    _MAX_RETRIES = 2          # up to 2 retries per model (3 total attempts)
+    _BACKOFF_BASE = 1.5       # seconds – grows as 1.5, 3.0 …
+
     for model in models:
-        try:
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=config,
-            )
-            text = (response.text or "").strip()
-            if not text:
-                raise GeminiProviderError("Gemini returned an empty response.")
-            return text
-        except genai_errors.APIError as exc:
-            last_error = exc
-            status_code = getattr(exc, "code", None)
-            logger.warning("Gemini API error (model=%s, code=%s): %s", model, status_code, exc)
-            if status_code in (400, 401, 403):
+        for attempt in range(1 + _MAX_RETRIES):
+            try:
+                response = client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=config,
+                )
+                text = (response.text or "").strip()
+                if not text:
+                    raise GeminiProviderError("Gemini returned an empty response.")
+                return text
+            except genai_errors.APIError as exc:
+                last_error = exc
+                status_code = getattr(exc, "code", None)
+                logger.warning(
+                    "Gemini API error (model=%s, attempt=%s/%s, code=%s): %s",
+                    model, attempt + 1, 1 + _MAX_RETRIES, status_code, exc,
+                )
+                if status_code in (400, 401, 403):
+                    # Permanent auth/bad-request error — no point retrying any model.
+                    raise GeminiProviderError(
+                        "Gemini AI service is temporarily unavailable."
+                    ) from exc
+                if status_code in _RETRY_STATUSES and attempt < _MAX_RETRIES:
+                    sleep_s = _BACKOFF_BASE * (2 ** attempt)
+                    logger.info("Retrying model %s in %.1fs …", model, sleep_s)
+                    time.sleep(sleep_s)
+                    continue
+                # Either not a retriable status, or retries exhausted → try next model.
                 break
-        except GeminiProviderError:
-            raise
-        except Exception as exc:
-            last_error = exc
-            logger.warning("Unexpected Gemini call failure (model=%s): %s", model, exc)
+            except GeminiProviderError:
+                raise
+            except Exception as exc:
+                last_error = exc
+                logger.warning("Unexpected Gemini call failure (model=%s): %s", model, exc)
+                break  # unexpected errors — move to next model immediately
 
     raise GeminiProviderError("Gemini AI service is temporarily unavailable.") from last_error
 

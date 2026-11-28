@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from flask import Blueprint, g
 
 from app.services.chat_service import (
@@ -10,11 +12,18 @@ from app.services.chat_service import (
     process_chat_message,
 )
 from app.utils.auth import login_required
-from app.utils.exceptions import ValidationAppError
+from app.utils.exceptions import GeminiProviderError, ValidationAppError
 from app.utils.response import success_response
 from app.utils.validators import get_json_body
 
+logger = logging.getLogger(__name__)
 chat_bp = Blueprint("chat", __name__, url_prefix="/api/chat")
+
+_OVERLOAD_REPLY = (
+    "⚠️ The AI assistant is temporarily overloaded — all models are busy right now. "
+    "Your weather and route data is still fully available. "
+    "Please try your question again in a moment."
+)
 
 
 @chat_bp.post("")
@@ -33,12 +42,19 @@ def chat_endpoint():
     if context is not None and not isinstance(context, dict):
         raise ValidationAppError("context must be an object when provided.")
 
-    data = process_chat_message(
-        session_id=session_id,
-        message=message,
-        context=context,
-        user_id=user_id,
-    )
+    try:
+        data = process_chat_message(
+            session_id=session_id,
+            message=message,
+            context=context,
+            user_id=user_id,
+        )
+    except GeminiProviderError as exc:
+        # All Gemini models exhausted (503/429 overload or misconfiguration).
+        # Return HTTP 200 so the frontend displays this as a chat bubble, not an error banner.
+        logger.warning("Gemini unavailable — returning degraded reply: %s", exc)
+        data = {"reply": _OVERLOAD_REPLY, "intent": "GENERAL_QUESTION", "degraded": True}
+
     return success_response(data=data, message="Chat response generated successfully")
 
 
