@@ -23,7 +23,7 @@ from app.services import (
     user_memory_service,
     weather_service,
 )
-from app.utils.datetime_utils import format_iso_datetime, parse_iso_datetime, utc_now
+from app.utils.datetime_utils import ensure_utc, format_iso_datetime, parse_iso_datetime, utc_now
 from app.utils.exceptions import LocationNotFoundError, RoutingProviderError, ValidationAppError, WeatherProviderError
 
 logger = logging.getLogger(__name__)
@@ -144,7 +144,8 @@ def _handle_route_intent(
             provider_status,
         )
 
-    departure_str = extracted.departure_time
+    departure_str = extracted.departure_time or context.get("target_datetime")
+    using_current_time = False
     if departure_str:
         try:
             parsed_dep = parse_iso_datetime(departure_str, require_timezone=False)
@@ -154,8 +155,10 @@ def _handle_route_intent(
             departure_str = format_iso_datetime(parsed_dep)
         except ValidationAppError:
             departure_str = _current_local_iso()
+            using_current_time = True
     else:
         departure_str = _current_local_iso()
+        using_current_time = True
 
     app = current_app._get_current_object()
 
@@ -244,7 +247,10 @@ def _handle_route_intent(
         "traffic_available": provider_status["traffic"] == "available",
         "traffic": traffic_info.get("traffic", []),
         "departure_time_used": departure_str,
+        "using_current_time": using_current_time,
     }
+    if using_current_time:
+        verified["time_notice"] = "Showing current data, enter date and time for exact details"
     return (
         verified,
         primary_route,
@@ -283,6 +289,30 @@ def _handle_weather_intent(
         target["latitude"], target["longitude"], location_name=target["name"]
     )
     point = weather_service.get_point_weather(target["latitude"], target["longitude"])
+
+    matched_forecast = None
+    target_time_iso = None
+    using_current_time = True
+    target_raw = extracted.departure_time or context.get("target_datetime")
+    if target_raw:
+        try:
+            parsed_target = parse_iso_datetime(target_raw, require_timezone=False)
+            if parsed_target.tzinfo is None:
+                parsed_target = parsed_target.replace(tzinfo=datetime.now().astimezone().tzinfo)
+            target_time_iso = format_iso_datetime(parsed_target)
+            hours_delta = int((ensure_utc(parsed_target) - utc_now()).total_seconds() // 3600)
+            fetch_hours = max(24, min(384, hours_delta + 6))
+            hourly_data = weather_service.get_hourly_forecast(
+                target["latitude"], target["longitude"], hours=fetch_hours
+            )
+            matched_forecast = risk_service._match_forecast_for_time(
+                hourly_data.get("hourly") or [], parsed_target
+            )
+            if matched_forecast is not None:
+                using_current_time = False
+        except (ValidationAppError, WeatherProviderError):
+            matched_forecast = None
+
     daily = None
     if extracted.forecast_days and extracted.forecast_days > 1:
         days = max(1, min(16, int(extracted.forecast_days)))
@@ -290,21 +320,32 @@ def _handle_weather_intent(
             target["latitude"], target["longitude"], days=days, location_name=target["name"]
         )
 
+    active_metrics = matched_forecast or current
     weather_summary = {
-        "condition": current.get("condition"),
-        "temperature_c": current.get("temperature_c"),
-        "precipitation_probability": point.get("precipitation_probability"),
-        "wind_speed_kmh": current.get("wind_speed_kmh"),
+        "condition": active_metrics.get("condition"),
+        "temperature_c": active_metrics.get("temperature_c"),
+        "precipitation_probability": (
+            matched_forecast.get("precipitation_probability")
+            if matched_forecast
+            else point.get("precipitation_probability")
+        ),
+        "wind_speed_kmh": active_metrics.get("wind_speed_kmh"),
     }
     map_actions = map_action_service.build_location_map_actions(
         target["latitude"], target["longitude"], target["name"], zoom=11
     )
-    verified = {
+    verified: dict[str, Any] = {
         "location": target["name"],
         "current_weather": current,
         "precipitation_probability": point.get("precipitation_probability"),
         "daily_forecast": daily["forecast"][:5] if daily else None,
+        "using_current_time": using_current_time,
     }
+    if matched_forecast is not None:
+        verified["target_time"] = target_time_iso
+        verified["forecast_for_target_time"] = matched_forecast
+    else:
+        verified["time_notice"] = "Showing current data, enter date and time for exact details"
     return verified, weather_summary, map_actions, provider_status
 
 

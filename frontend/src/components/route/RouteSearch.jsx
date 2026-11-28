@@ -3,6 +3,11 @@ import { Navigation, LoaderCircle } from 'lucide-react'
 import { useMap } from '../../context/MapContext'
 import { geocodeCity } from '../../services/geocodingService'
 import LocationAutocomplete from '../common/LocationAutocomplete'
+import {
+  DatePickerDropdown,
+  TimePickerDropdown,
+  formatLocalDateKey,
+} from '../common/DateTimePickers'
 
 const initialForm = {
   sourceName: '',
@@ -12,11 +17,31 @@ const initialForm = {
   alternatives: true,
 }
 
-function localDepartureTimestamp(date, time) {
-  if (!date || !time) return null
-  const departure = new Date(`${date}T${time}:00`)
-  if (Number.isNaN(departure.getTime())) return null
-  return departure.toISOString()
+function pad2(num) {
+  return String(num).padStart(2, '0')
+}
+
+function buildOptionalTimestamp(dateStr, timeStr) {
+  const hasDate = Boolean(dateStr && dateStr.trim())
+  const hasTime = Boolean(timeStr && timeStr.trim())
+  if (!hasDate && !hasTime) {
+    return { departureTime: null, usingCurrentTime: true }
+  }
+
+  const now = new Date()
+  const resolvedDate = hasDate ? dateStr.trim() : formatLocalDateKey(now)
+  const resolvedTime = hasTime
+    ? timeStr.trim()
+    : `${pad2(now.getHours())}:${pad2(now.getMinutes())}`
+
+  const departure = new Date(`${resolvedDate}T${resolvedTime}:00`)
+  if (Number.isNaN(departure.getTime())) {
+    return { departureTime: null, invalid: true }
+  }
+  return {
+    departureTime: departure.toISOString(),
+    usingCurrentTime: false,
+  }
 }
 
 export default function RouteSearch({ onSearch, isLoading }) {
@@ -39,14 +64,17 @@ export default function RouteSearch({ onSearch, isLoading }) {
     event.preventDefault()
     setError('')
 
-    const departureTime = localDepartureTimestamp(form.departureDate, form.departureTime)
-    if (!departureTime) {
-      setError('Choose a valid departure date and time.')
+    if (!form.sourceName.trim() || !form.destinationName.trim()) {
+      setError('Enter a source and destination location.')
       return
     }
 
-    if (!form.sourceName.trim() || !form.destinationName.trim()) {
-      setError('Enter a source and destination location.')
+    const { departureTime, usingCurrentTime, invalid } = buildOptionalTimestamp(
+      form.departureDate,
+      form.departureTime,
+    )
+    if (invalid) {
+      setError('Choose a valid departure date and time.')
       return
     }
 
@@ -69,7 +97,8 @@ export default function RouteSearch({ onSearch, isLoading }) {
       onSearch({
         source,
         destination,
-        departure_time: departureTime,
+        ...(departureTime ? { departure_time: departureTime } : {}),
+        usingCurrentTime,
         alternatives: form.alternatives,
       })
     } catch (geocodingError) {
@@ -128,13 +157,21 @@ export default function RouteSearch({ onSearch, isLoading }) {
           />
         </fieldset>
         <fieldset className="departure-fields">
-          <legend>Departure</legend>
-          <input name="departureDate" value={form.departureDate} onChange={updateField} type="date" />
-          <input name="departureTime" value={form.departureTime} onChange={updateField} type="time" />
+          <legend>Departure (optional)</legend>
+          <DatePickerDropdown
+            value={form.departureDate}
+            onChange={(nextDate) => setForm((current) => ({ ...current, departureDate: nextDate }))}
+            disabled={busy}
+          />
+          <TimePickerDropdown
+            value={form.departureTime}
+            onChange={(nextTime) => setForm((current) => ({ ...current, departureTime: nextTime }))}
+            disabled={busy}
+          />
         </fieldset>
       </div>
 
-      <p className="geocoding-note">Pick exact suggestions from the dropdown or enter any place/address; exact coordinates are routed automatically.</p>
+      <p className="geocoding-note">Date and time are optional — leave blank to use current live data, or pick from the calendar and clock.</p>
       <label className="route-alternatives">
         <input name="alternatives" type="checkbox" checked={form.alternatives} onChange={updateField} />
         Include alternative routes
@@ -143,7 +180,7 @@ export default function RouteSearch({ onSearch, isLoading }) {
       {error && <p className="route-error" role="alert">{error}</p>}
       <button className="route-submit" type="submit" disabled={busy}>
         {busy ? <LoaderCircle className="spin" size={16} /> : <Navigation size={16} />}
-        {isResolving ? 'Finding cities...' : isLoading ? 'Generating route...' : 'Generate route'}
+        {isResolving ? 'Finding locations...' : isLoading ? 'Generating route...' : 'Generate route'}
       </button>
     </form>
   )

@@ -173,6 +173,8 @@ def generate_reply(
         "- Base every temperature, wind speed, rain probability, distance, duration, ETA, traffic status, and risk score strictly on the provided verified_data JSON.\n"
         "- Never invent measurements, coordinates, or provider statuses.\n"
         "- Respect user_memory preferences when present without asking the user to repeat them.\n"
+        "- If verified_data includes \"time_notice\", include that exact note (\"Showing current data, enter date and time for exact details\") in your response.\n"
+        "- If verified_data includes \"forecast_for_target_time\", report the conditions specifically for that requested date and time.\n"
         "- Clearly mention if any provider (like traffic) is unavailable.\n"
         "- Note that risk scores are prototype travel estimates, not official weather warnings.\n"
         "- Keep the reply clear, practical, and concise (2-5 sentences)."

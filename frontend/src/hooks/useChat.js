@@ -75,7 +75,7 @@ export function useChat() {
     }
   }, [sessionId, setMessages])
 
-  async function sendMessage(text) {
+  async function sendMessage(text, options = {}) {
     const content = text.trim()
     if (!content || isLoading) return
 
@@ -112,6 +112,7 @@ export function useChat() {
           selected_map_style: mapState.mapStyle,
           active_layers: mapState.activeLayers,
           selected_location: selectedLocation,
+          ...(options.targetDatetime ? { target_datetime: options.targetDatetime } : {}),
         },
       })
 

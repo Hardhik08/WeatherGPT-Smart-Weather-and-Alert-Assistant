@@ -283,3 +283,70 @@ def test_chat_current_location_phrase_uses_selected_location_or_asks_cleanly(cli
     data = with_loc.get_json()["data"]
     assert data["weather_summary"]["temperature_c"] == 29.0
     assert "29.0" in data["reply"]
+
+
+def test_chat_weather_optional_vs_exact_date_time(client, mocker):
+    mocker.patch(
+        "app.services.gemini_service.extract_intent",
+        return_value=ExtractedIntent(intent="WEATHER_QUERY", location="Hyderabad"),
+    )
+    mocker.patch(
+        "app.services.geocoding_service.geocode_place",
+        return_value={"name": "Hyderabad", "latitude": 17.385, "longitude": 78.4867},
+    )
+    mocker.patch(
+        "app.services.weather_service.get_current_weather",
+        return_value={
+            "location": {"name": "Hyderabad", "latitude": 17.385, "longitude": 78.4867},
+            "temperature_c": 27.5,
+            "condition": "Clear sky",
+            "wind_speed_kmh": 8.0,
+        },
+    )
+    mocker.patch(
+        "app.services.weather_service.get_point_weather",
+        return_value={"precipitation_probability": 0},
+    )
+    spy_reply = mocker.patch(
+        "app.services.gemini_service.generate_reply",
+        return_value="Showing current data, enter date and time for exact details. Hyderabad is 27.5°C.",
+    )
+
+    no_dt = client.post(
+        "/api/chat",
+        json={"session_id": "dt_test_1", "message": "Weather in Hyderabad"},
+    )
+    assert no_dt.status_code == 200
+    verified_no_dt = spy_reply.call_args.kwargs["verified_data"]
+    assert verified_no_dt["using_current_time"] is True
+    assert verified_no_dt["time_notice"] == "Showing current data, enter date and time for exact details"
+
+    # Now supply an explicit date/time via context target_datetime
+    mocker.patch(
+        "app.services.weather_service.get_hourly_forecast",
+        return_value={
+            "hourly": [
+                {
+                    "time": "2026-11-29T09:00:00+05:30",
+                    "temperature_c": 24.0,
+                    "precipitation_probability": 30,
+                    "precipitation_mm": 0.5,
+                    "wind_speed_kmh": 14.0,
+                    "condition": "Partly cloudy",
+                }
+            ]
+        },
+    )
+    with_dt = client.post(
+        "/api/chat",
+        json={
+            "session_id": "dt_test_2",
+            "message": "Weather in Hyderabad",
+            "context": {"target_datetime": "2026-11-29T09:00:00+05:30"},
+        },
+    )
+    assert with_dt.status_code == 200
+    verified_with_dt = spy_reply.call_args.kwargs["verified_data"]
+    assert verified_with_dt["using_current_time"] is False
+    assert verified_with_dt["forecast_for_target_time"]["temperature_c"] == 24.0
+    assert with_dt.get_json()["data"]["weather_summary"]["temperature_c"] == 24.0
