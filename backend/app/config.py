@@ -11,7 +11,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = BACKEND_DIR / ".env"
 
 if ENV_FILE.exists():
-    load_dotenv(ENV_FILE)
+    load_dotenv(ENV_FILE, override=True)
 
 
 def _as_int(name: str, default: int) -> int:
@@ -83,6 +83,17 @@ class Config:
 
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
     AUTH_TOKEN_TTL_SECONDS = _as_int("AUTH_TOKEN_TTL_SECONDS", 7 * 24 * 3600)
+    AUTH_COOKIE_NAME = os.getenv("AUTH_COOKIE_NAME", "weathergpt_session")
+    AUTH_COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
+    AUTH_COOKIE_SAMESITE = os.getenv("AUTH_COOKIE_SAMESITE", "Lax")
+
+    SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT = _as_int("SMTP_PORT", 587)
+    SMTP_USER = os.getenv("SMTP_USER", "").strip()
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").strip()
+    SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "").strip()
+    SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes")
+
     CHAT_STORAGE_DIR = os.getenv(
         "CHAT_STORAGE_DIR", str(BACKEND_DIR / "storage" / "chat_logs")
     )

@@ -168,7 +168,7 @@ def test_chat_map_control_intent(client, mocker):
     ]
 
     meta = body_data["file_metadata"]
-    assert meta["user_id"] == "user_42"
+    assert meta["user_id"].startswith("usr_")
     assert meta["file_name"] == "session_map.txt"
     assert meta["secure_filename"] == "session_map.txt"
     assert meta["mime_type"] == "text/plain"
@@ -179,7 +179,7 @@ def test_chat_map_control_intent(client, mocker):
     transcript_path = Path(meta["file_path"])
     assert transcript_path.exists()
     content = transcript_path.read_text(encoding="utf-8")
-    assert "User ID: user_42" in content
+    assert f"User ID: {meta['user_id']}" in content
     assert "Switch to satellite and show rainfall" in content
 
 

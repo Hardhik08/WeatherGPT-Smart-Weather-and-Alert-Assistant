@@ -27,6 +27,7 @@ class User(db.Model):
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    is_verified = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = db.Column(
         db.DateTime(timezone=True),
@@ -46,6 +47,7 @@ class User(db.Model):
             "user_id": self.user_id,
             "name": self.name,
             "email": self.email,
+            "is_verified": bool(self.is_verified),
             "created_at": format_iso_datetime(self.created_at),
         }
 
@@ -69,3 +71,44 @@ class AuthToken(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
 
     user = db.relationship("User", back_populates="tokens")
+
+
+class PasswordResetToken(db.Model):
+    """Short-lived password reset verification code stored hashed."""
+
+    __tablename__ = "password_reset_tokens"
+
+    id = db.Column(BIGINT_PK, primary_key=True, autoincrement=True)
+    user_id = db.Column(
+        BIGINT_PK,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    token_hash = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    used = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+    user = db.relationship("User")
+
+
+class EmailOtpToken(db.Model):
+    """Short-lived 6-digit email OTP verification code stored hashed."""
+
+    __tablename__ = "email_otp_tokens"
+
+    id = db.Column(BIGINT_PK, primary_key=True, autoincrement=True)
+    user_id = db.Column(
+        BIGINT_PK,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    purpose = db.Column(db.String(30), nullable=False, default="REGISTER")
+    code_hash = db.Column(db.String(64), nullable=False, index=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    used = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+    user = db.relationship("User")

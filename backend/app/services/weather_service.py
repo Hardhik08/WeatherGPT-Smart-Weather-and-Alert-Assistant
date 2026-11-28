@@ -350,3 +350,100 @@ def get_hourly_window_for_route(lat: float, lon: float, forecast_days: int = 7) 
         )
     _WEATHER_CACHE.set(cache_key, rows, ttl)
     return rows
+
+
+def get_spatial_weather_layer(
+    lat: float,
+    lon: float,
+    span_deg: float = 1.2,
+) -> dict[str, Any]:
+    """Fetch a 3x3 spatial grid of live weather and risk metrics centered at (lat, lon)."""
+    lat, lon = validate_coordinates(lat, lon)
+    clamped_span = max(0.15, min(6.0, float(span_deg)))
+    half = clamped_span / 2.0
+
+    ttl = current_app.config["WEATHER_CACHE_TTL"]
+    cache_key = f"layer:{lat:.2f}:{lon:.2f}:{clamped_span:.2f}"
+    cached = _WEATHER_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    coords: list[tuple[float, float]] = []
+    for d_lat in (-half, 0.0, half):
+        for d_lon in (-half, 0.0, half):
+            p_lat = max(-89.5, min(89.5, round(lat + d_lat, 4)))
+            p_lon = max(-179.5, min(179.5, round(lon + d_lon, 4)))
+            coords.append((p_lat, p_lon))
+
+    base_url = current_app.config["OPEN_METEO_BASE_URL"]
+    timeout = current_app.config["REQUEST_TIMEOUT"]
+    try:
+        response = requests.get(
+            f"{base_url}/forecast",
+            params={
+                "latitude": ",".join(str(p[0]) for p in coords),
+                "longitude": ",".join(str(p[1]) for p in coords),
+                "timezone": "auto",
+                "current": "temperature_2m,precipitation,weather_code,wind_speed_10m",
+                "hourly": "precipitation_probability",
+                "forecast_hours": 1,
+            },
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        raw_payload = response.json()
+    except requests.RequestException as exc:
+        logger.error("Open-Meteo spatial layer request failed: %s", exc)
+        raise WeatherProviderError("Spatial weather layer is temporarily unavailable.") from exc
+    except ValueError as exc:
+        raise WeatherProviderError("Weather provider returned invalid JSON.") from exc
+
+    entries = raw_payload if isinstance(raw_payload, list) else [raw_payload]
+    from app.services.risk_service import calculate_segment_risk
+
+    points: list[dict[str, Any]] = []
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        p_lat, p_lon = coords[idx] if idx < len(coords) else (lat, lon)
+        current = entry.get("current") or {}
+        hourly = entry.get("hourly") or {}
+        probs = hourly.get("precipitation_probability") or []
+
+        temp_c = _round_or_none(current.get("temperature_2m"), 1)
+        precip_mm = _round_or_none(current.get("precipitation"), 2)
+        precip_prob = _round_or_none(probs[0] if probs else None, 0)
+        wind_kmh = _round_or_none(current.get("wind_speed_10m"), 1)
+        w_code = current.get("weather_code")
+
+        risk = calculate_segment_risk(
+            {
+                "temperature_c": temp_c,
+                "precipitation_mm": precip_mm,
+                "precipitation_probability": precip_prob,
+                "wind_speed_kmh": wind_kmh,
+                "weather_code": w_code,
+            }
+        )
+        points.append(
+            {
+                "latitude": p_lat,
+                "longitude": p_lon,
+                "temperature_c": temp_c,
+                "precipitation_mm": precip_mm,
+                "precipitation_probability": precip_prob,
+                "wind_speed_kmh": wind_kmh,
+                "weather_code": w_code,
+                "condition": map_weather_code(w_code),
+                "risk_score": risk.get("score"),
+                "risk_level": risk.get("level"),
+            }
+        )
+
+    result = {
+        "center": {"latitude": lat, "longitude": lon},
+        "span_deg": clamped_span,
+        "points": points,
+    }
+    _WEATHER_CACHE.set(cache_key, result, ttl)
+    return result

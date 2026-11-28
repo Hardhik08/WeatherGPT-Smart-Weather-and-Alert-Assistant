@@ -7,6 +7,7 @@ from flask import Blueprint
 from app.services.geocoding_service import resolve_location_input
 from app.services.risk_service import analyze_route_weather
 from app.services.routing_service import generate_routes
+from app.utils.auth import login_required
 from app.utils.exceptions import ValidationAppError
 from app.utils.response import success_response
 from app.utils.validators import get_json_body
@@ -15,6 +16,7 @@ routing_bp = Blueprint("routing", __name__, url_prefix="/api/routes")
 
 
 @routing_bp.post("/generate")
+@login_required
 def generate_route_endpoint():
     body = get_json_body()
     if "source" not in body or "destination" not in body:
@@ -38,6 +40,7 @@ def generate_route_endpoint():
 
 
 @routing_bp.post("/weather-analysis")
+@login_required
 def route_weather_analysis_endpoint():
     body = get_json_body()
     route_id = body.get("route_id")

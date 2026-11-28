@@ -39,6 +39,11 @@ class AuthenticationError(AppError):
     code = "AUTHENTICATION_REQUIRED"
 
 
+class EmailNotVerifiedError(AppError):
+    status_code = 403
+    code = "EMAIL_NOT_VERIFIED"
+
+
 class ConflictError(AppError):
     status_code = 409
     code = "CONFLICT"

@@ -28,7 +28,9 @@ logger = logging.getLogger(__name__)
 
 def _parse_cors_origins(raw_origins: str) -> list[str]:
     origins = [item.strip() for item in raw_origins.split(",") if item.strip()]
-    return origins or ["http://localhost:5173"]
+    if "http://localhost:5173" in origins and "http://127.0.0.1:5173" not in origins:
+        origins.append("http://127.0.0.1:5173")
+    return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
 def _register_error_handlers(app: Flask) -> None:
@@ -80,6 +82,7 @@ def create_app(
         resources={r"/api/*": {"origins": origins}},
         methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization"],
+        supports_credentials=True,
     )
     db.init_app(app)
     from app import models  # noqa: F401

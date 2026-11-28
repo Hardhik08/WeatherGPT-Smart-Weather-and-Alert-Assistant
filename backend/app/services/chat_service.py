@@ -105,6 +105,7 @@ def _handle_route_intent(
             [],
             None,
             None,
+            None,
             [],
             provider_status,
         )
@@ -211,6 +212,7 @@ def _handle_route_intent(
         alternative_routes,
         weather_summary,
         risk_data,
+        analysis,
         map_actions,
         provider_status,
     )
@@ -440,6 +442,7 @@ def process_chat_message(
     alternative_routes: list[dict[str, Any]] = []
     weather_summary = None
     risk_data = None
+    route_analysis = None
     map_actions: list[dict[str, Any]] = []
     provider_status = {
         "weather": "available",
@@ -459,6 +462,7 @@ def process_chat_message(
                 alternative_routes,
                 weather_summary,
                 risk_data,
+                route_analysis,
                 map_actions,
                 provider_status,
             ) = _handle_route_intent(extracted, ui_context)
@@ -549,6 +553,8 @@ def process_chat_message(
     }
     if alternative_routes:
         response_data["alternative_routes"] = alternative_routes
+    if route_analysis is not None:
+        response_data["route_analysis"] = route_analysis
     return response_data
 
 

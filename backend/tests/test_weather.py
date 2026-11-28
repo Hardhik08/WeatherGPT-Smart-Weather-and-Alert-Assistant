@@ -116,3 +116,29 @@ def test_weather_validation_and_provider_failure(client, mocker):
     failed = client.get("/api/weather/current?lat=17.385&lon=78.4867")
     assert failed.status_code == 502
     assert failed.get_json()["error"]["code"] == "WEATHER_PROVIDER_UNAVAILABLE"
+
+
+def test_spatial_weather_layer_endpoint(client, mocker):
+    clear_weather_cache()
+    mock_get = mocker.patch("app.services.weather_service.requests.get")
+    batch_resp = mocker.MagicMock()
+    batch_resp.json.return_value = [
+        {
+            "current": {
+                "temperature_2m": 28.0 + idx * 0.2,
+                "precipitation": 0.0,
+                "weather_code": 2,
+                "wind_speed_10m": 12.0,
+            },
+            "hourly": {"precipitation_probability": [15]},
+        }
+        for idx in range(9)
+    ]
+    mock_get.return_value = batch_resp
+
+    res = client.get("/api/weather/layer?lat=17.385&lon=78.4867&span_deg=1.0")
+    assert res.status_code == 200
+    data = res.get_json()["data"]
+    assert len(data["points"]) == 9
+    assert data["points"][0]["risk_level"] == "LOW"
+    assert data["points"][0]["condition"] == "Partly cloudy"

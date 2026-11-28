@@ -39,6 +39,35 @@ def app(tmp_path):
 
 
 @pytest.fixture()
-def client(app):
-    """Return a Flask test client."""
+def anon_client(app):
+    """Return an unauthenticated Flask test client."""
     return app.test_client()
+
+
+@pytest.fixture()
+def client(app):
+    """Return an authenticated Flask test client backed by a verified user."""
+    from werkzeug.security import generate_password_hash
+    from app.models import User
+
+    with app.app_context():
+        user = User(
+            name="Test User",
+            email="testuser@example.com",
+            password_hash=generate_password_hash("TestPassword123!"),
+            is_active=True,
+            is_verified=True,
+        )
+        db.session.add(user)
+        db.session.commit()
+
+    test_client = app.test_client()
+    res = test_client.post(
+        "/api/auth/login",
+        json={
+            "email": "testuser@example.com",
+            "password": "TestPassword123!",
+        },
+    )
+    assert res.status_code == 200
+    return test_client

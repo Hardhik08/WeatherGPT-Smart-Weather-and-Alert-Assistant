@@ -6,6 +6,7 @@ from flask import Blueprint
 
 from app.extensions import db
 from app.models import SavedLocation
+from app.utils.auth import login_required
 from app.utils.exceptions import NotFoundError, ValidationAppError
 from app.utils.response import success_response
 from app.utils.validators import get_json_body, validate_coordinates
@@ -14,6 +15,7 @@ locations_bp = Blueprint("locations", __name__, url_prefix="/api/locations")
 
 
 @locations_bp.get("")
+@login_required
 def list_locations():
     locations = (
         db.session.query(SavedLocation)
@@ -24,6 +26,7 @@ def list_locations():
 
 
 @locations_bp.post("")
+@login_required
 def save_location():
     body = get_json_body()
     name = body.get("name")
@@ -47,6 +50,7 @@ def save_location():
 
 
 @locations_bp.delete("/<int:location_id>")
+@login_required
 def delete_location(location_id: int):
     location = db.session.get(SavedLocation, location_id)
     if location is None:
