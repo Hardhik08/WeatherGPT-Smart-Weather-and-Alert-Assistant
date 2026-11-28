@@ -182,6 +182,8 @@ button { cursor: pointer; }
 .mobile-chat-button { display: none; }
 
 .workspace-body {
+  position: relative;
+  z-index: 1;
   min-height: 440px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 400px;
@@ -191,6 +193,8 @@ button { cursor: pointer; }
 .map-region {
   min-width: 0;
   position: relative;
+  z-index: 1;
+  isolation: isolate;
   overflow: hidden;
   background: #0a1826;
 }
@@ -262,6 +266,8 @@ button { cursor: pointer; }
 .map-status strong { color: #62c6e9; }
 
 .chat-region {
+  position: relative;
+  z-index: 20;
   min-width: 0;
   border-left: 1px solid #17293b;
   background: #091523;
@@ -356,7 +362,7 @@ button { cursor: pointer; }
 
 .page-region {
   position: relative;
-  z-index: 20;
+  z-index: 30;
   min-height: 120px;
   padding: 18px 24px;
   background: #091523;
