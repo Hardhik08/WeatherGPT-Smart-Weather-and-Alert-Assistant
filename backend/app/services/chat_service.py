@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any
@@ -11,7 +12,7 @@ from flask import current_app
 
 from app.extensions import db
 from app.models import ChatMessage, ChatSession, User, WeatherAlert
-from app.schemas.chat_schema import ExtractedIntent
+from app.schemas.chat_schema import ExtractedIntent, MapControlsIntent
 from app.services import (
     chat_storage_service,
     gemini_service,
@@ -24,7 +25,13 @@ from app.services import (
     weather_service,
 )
 from app.utils.datetime_utils import ensure_utc, format_iso_datetime, parse_iso_datetime, utc_now
-from app.utils.exceptions import LocationNotFoundError, RoutingProviderError, ValidationAppError, WeatherProviderError
+from app.utils.exceptions import (
+    GeminiProviderError,
+    LocationNotFoundError,
+    RoutingProviderError,
+    ValidationAppError,
+    WeatherProviderError,
+)
 
 logger = logging.getLogger(__name__)
 LOCAL_TZ_OFFSET = timedelta(hours=5, minutes=30)
@@ -491,6 +498,140 @@ def _handle_alert_create_intent(
     return {"created_alert": alert.to_dict()}, map_actions
 
 
+def _fallback_extract_intent(message: str) -> ExtractedIntent:
+    """Deterministic NLU fallback when Gemini is temporarily unavailable or unconfigured."""
+    text = " ".join(message.strip().split())
+    lowered = text.lower()
+
+    route_match = re.search(
+        r"\b(?:from\s+)?([a-z0-9][a-z0-9\s,.-]{1,50}?)\s+to\s+([a-z0-9][a-z0-9\s,.-]{1,50}?)(?:\s+(?:today|tomorrow|at|on)\b|[?.!]|$)",
+        text,
+        re.IGNORECASE,
+    )
+    if route_match and not any(w in lowered for w in ("zoom to", "switch to", "change to")):
+        src = route_match.group(1).strip(" ,.?")
+        dst = route_match.group(2).strip(" ,.?")
+        if _is_current_location_phrase(src):
+            src = None
+        if dst and (src or _is_current_location_phrase(route_match.group(1))):
+            return ExtractedIntent(
+                intent="ROUTE_WEATHER_ANALYSIS",
+                source=src,
+                destination=dst,
+                requires_weather_analysis=True,
+                requires_traffic="traffic" in lowered,
+            )
+
+    layer_names = [l for l in ("rainfall", "temperature", "wind", "traffic", "risk") if l in lowered]
+    if any(k in lowered for k in ("open map", "close map", "hide map", "satellite", "terrain", "standard map", "zoom to", "fit route")) or (
+        layer_names and any(v in lowered for v in ("show ", "turn on", "enable", "activate", "hide ", "turn off", "disable"))
+    ):
+        style = "satellite" if "satellite" in lowered else ("terrain" if "terrain" in lowered else ("standard" if "standard" in lowered else None))
+        is_hide = any(v in lowered for v in ("hide ", "turn off", "disable"))
+        zoom_match = re.search(r"zoom\s+to\s+([a-z0-9\s,.-]+)$", text, re.IGNORECASE)
+        zoom_loc = zoom_match.group(1).strip(" .?!") if zoom_match else None
+        if zoom_loc and _is_current_location_phrase(zoom_loc):
+            zoom_loc = "current location"
+        return ExtractedIntent(
+            intent="MAP_CONTROL",
+            map_controls=MapControlsIntent(
+                open_map=True if "open map" in lowered else (False if any(k in lowered for k in ("close map", "hide map")) else None),
+                style=style,
+                activate_layers=[] if is_hide else layer_names,
+                deactivate_layers=layer_names if is_hide else [],
+                fit_route="fit route" in lowered,
+                zoom_location=zoom_loc,
+            ),
+        )
+
+    if "traffic" in lowered and not any(w in lowered for w in ("weather", "rain", "temp", "forecast")):
+        loc_match = re.search(r"(?:in|at|near|around|for)\s+([a-z0-9\s,.-]+?)(?:[?.!]|$)", text, re.IGNORECASE)
+        loc = loc_match.group(1).strip(" .?!") if loc_match else None
+        if loc and _is_current_location_phrase(loc):
+            loc = None
+        return ExtractedIntent(intent="TRAFFIC_QUERY", location=loc, requires_traffic=True)
+
+    loc_match = re.search(
+        r"(?:weather|temperature|forecast|rain|climate|conditions)\s+(?:in|at|for|of|near)\s+([a-z0-9\s,.-]+?)(?:\s+(?:today|tomorrow|at|on)\b|[?.!]|$)",
+        text,
+        re.IGNORECASE,
+    )
+    if loc_match:
+        loc = loc_match.group(1).strip(" .?!")
+        if _is_current_location_phrase(loc):
+            loc = None
+        return ExtractedIntent(intent="WEATHER_QUERY", location=loc)
+
+    if re.search(r"\b(my location|current location|my area|where i am|here)\b", lowered):
+        return ExtractedIntent(intent="WEATHER_QUERY", location=None)
+
+    return ExtractedIntent(intent="GENERAL_QUESTION")
+
+
+def _fallback_generate_reply(intent_name: str, verified_data: dict[str, Any]) -> str:
+    """Format a grounded, human-readable reply directly from verified_data when Gemini is unavailable."""
+    notice = verified_data.get("time_notice")
+    suffix = f" ({notice}.)" if notice else ""
+
+    if intent_name == "WEATHER_QUERY":
+        loc = verified_data.get("location") or "the selected location"
+        target_fc = verified_data.get("forecast_for_target_time")
+        if isinstance(target_fc, dict):
+            temp = target_fc.get("temperature_c")
+            cond = target_fc.get("condition") or "Forecast available"
+            wind = target_fc.get("wind_speed_kmh")
+            prob = target_fc.get("precipitation_probability")
+            t_label = verified_data.get("target_time") or target_fc.get("time")
+            return (
+                f"Forecast for {loc} around {t_label}: {cond}, {temp}°C, "
+                f"wind {wind} km/h, and {prob}% rain probability."
+            )
+        cur = verified_data.get("current_weather") or {}
+        temp = cur.get("temperature_c")
+        cond = cur.get("condition") or "Conditions available"
+        wind = cur.get("wind_speed_kmh")
+        prob = verified_data.get("precipitation_probability")
+        return (
+            f"Weather in {loc}: {cond}, {temp}°C, wind {wind} km/h, rain probability {prob}%.{suffix}"
+        )
+
+    if intent_name in ("ROUTE_QUERY", "ROUTE_WEATHER_ANALYSIS", "ALTERNATIVE_ROUTE"):
+        route = verified_data.get("route") or {}
+        ws = verified_data.get("weather_summary") or {}
+        risk = verified_data.get("risk") or {}
+        parts = [
+            f"Route from {route.get('source')} to {route.get('destination')}: "
+            f"{route.get('distance_km')} km (~{route.get('duration_minutes')} min)."
+        ]
+        if ws:
+            parts.append(
+                f"Weather: {ws.get('condition')}, {ws.get('temperature_c')}°C, {ws.get('precipitation_probability')}% rain chance."
+            )
+        if risk:
+            parts.append(
+                f"Travel risk score: {risk.get('score')} ({risk.get('level')}) — prototype estimate, not an official warning."
+            )
+        if not verified_data.get("traffic_available"):
+            parts.append("Real-time traffic is currently unavailable.")
+        if notice:
+            parts.append(f"{notice}.")
+        return " ".join(parts)
+
+    if intent_name == "TRAFFIC_QUERY":
+        if verified_data.get("available"):
+            return "Traffic flow and incident data updated for the requested area."
+        return verified_data.get("message") or "Real-time traffic data is currently unavailable."
+
+    if intent_name == "ALERT_CREATE" and verified_data.get("alert"):
+        a = verified_data["alert"]
+        return f"Created alert '{a.get('name')}' ({a.get('alert_type')} threshold {a.get('threshold')})."
+
+    return (
+        "AI language model is currently in fallback mode, but WeatherGPT can still check live weather, "
+        "plan driving routes, show traffic/weather layers, and manage alerts."
+    )
+
+
 def process_chat_message(
     *,
     session_id: str,
@@ -526,13 +667,17 @@ def process_chat_message(
     session = _get_or_create_session(cleaned_session_id, user_id=resolved_user_id)
     history = _recent_history_dicts(session, limit=6)
 
-    extracted = gemini_service.extract_intent(
-        message=cleaned_message,
-        history=history,
-        context=ui_context,
-        current_iso_time=_current_local_iso(),
-        user_memory=user_memory,
-    )
+    try:
+        extracted = gemini_service.extract_intent(
+            message=cleaned_message,
+            history=history,
+            context=ui_context,
+            current_iso_time=_current_local_iso(),
+            user_memory=user_memory,
+        )
+    except GeminiProviderError as exc:
+        logger.warning("Gemini intent extraction failed (%s); using deterministic fallback.", exc.message)
+        extracted = _fallback_extract_intent(cleaned_message)
 
     route_data = None
     alternative_routes: list[dict[str, Any]] = []
@@ -610,13 +755,17 @@ def process_chat_message(
         summary_parts = [a["type"].replace("_", " ").lower() for a in map_actions]
         reply_text = f"Updated the map: {', '.join(summary_parts)}."
     else:
-        reply_text = gemini_service.generate_reply(
-            user_message=cleaned_message,
-            intent_name=extracted.intent,
-            verified_data=verified_data,
-            history=history,
-            user_memory=user_memory,
-        )
+        try:
+            reply_text = gemini_service.generate_reply(
+                user_message=cleaned_message,
+                intent_name=extracted.intent,
+                verified_data=verified_data,
+                history=history,
+                user_memory=user_memory,
+            )
+        except GeminiProviderError as exc:
+            logger.warning("Gemini reply generation failed (%s); using deterministic fallback.", exc.message)
+            reply_text = _fallback_generate_reply(extracted.intent, verified_data)
 
     user_msg = ChatMessage(
         session_id=session.id,

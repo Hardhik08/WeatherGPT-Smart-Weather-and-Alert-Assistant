@@ -350,3 +350,44 @@ def test_chat_weather_optional_vs_exact_date_time(client, mocker):
     assert verified_with_dt["using_current_time"] is False
     assert verified_with_dt["forecast_for_target_time"]["temperature_c"] == 24.0
     assert with_dt.get_json()["data"]["weather_summary"]["temperature_c"] == 24.0
+
+
+def test_chat_resilient_fallback_when_gemini_returns_503(client, mocker):
+    from app.utils.exceptions import GeminiProviderError
+
+    mocker.patch(
+        "app.services.gemini_service.extract_intent",
+        side_effect=GeminiProviderError("Gemini AI service is temporarily unavailable."),
+    )
+    mocker.patch(
+        "app.services.gemini_service.generate_reply",
+        side_effect=GeminiProviderError("Gemini AI service is temporarily unavailable."),
+    )
+    mocker.patch(
+        "app.services.geocoding_service.geocode_place",
+        return_value={"name": "Hyderabad", "latitude": 17.385, "longitude": 78.4867},
+    )
+    mocker.patch(
+        "app.services.weather_service.get_current_weather",
+        return_value={
+            "location": {"name": "Hyderabad", "latitude": 17.385, "longitude": 78.4867},
+            "temperature_c": 28.0,
+            "condition": "Clear sky",
+            "wind_speed_kmh": 9.0,
+        },
+    )
+    mocker.patch(
+        "app.services.weather_service.get_point_weather",
+        return_value={"precipitation_probability": 5},
+    )
+
+    res = client.post(
+        "/api/chat",
+        json={"session_id": "gemini_503_fallback", "message": "Weather in Hyderabad"},
+    )
+    assert res.status_code == 200
+    data = res.get_json()["data"]
+    assert data["intent"] == "WEATHER_QUERY"
+    assert "Hyderabad" in data["reply"]
+    assert "28.0" in data["reply"]
+    assert "Showing current data, enter date and time for exact details" in data["reply"]
