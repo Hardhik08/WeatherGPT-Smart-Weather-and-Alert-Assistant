@@ -9,11 +9,11 @@ import {
   getHourlyWeather,
 } from '../services/weatherService'
 import { useMap } from '../context/MapContext'
+import { geocodeCity } from '../services/geocodingService'
 
 export default function WeatherPage() {
   const { mapState, setMapState } = useMap()
-  const [latitude, setLatitude] = useState(mapState.selectedLocation?.latitude?.toString() || '17.385')
-  const [longitude, setLongitude] = useState(mapState.selectedLocation?.longitude?.toString() || '78.4867')
+  const [city, setCity] = useState(mapState.selectedLocation?.label || '')
   const [current, setCurrent] = useState(null)
   const [forecast, setForecast] = useState([])
   const [hourly, setHourly] = useState([])
@@ -22,10 +22,8 @@ export default function WeatherPage() {
 
   async function loadWeather(event) {
     event?.preventDefault()
-    const lat = Number(latitude)
-    const lon = Number(longitude)
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-      setError('Enter valid latitude and longitude values.')
+    if (!city.trim()) {
+      setError('Enter a city name.')
       return
     }
 
@@ -35,6 +33,16 @@ export default function WeatherPage() {
     setForecast([])
     setHourly([])
 
+    let location
+    try {
+      location = await geocodeCity(city)
+    } catch (geocodingError) {
+      setError(geocodingError.message || 'Unable to find that city.')
+      setIsLoading(false)
+      return
+    }
+
+    const { latitude: lat, longitude: lon } = location
     const results = await Promise.allSettled([
       getCurrentWeather(lat, lon),
       getWeatherForecast(lat, lon, 7),
@@ -57,7 +65,7 @@ export default function WeatherPage() {
       ...state,
       selectedLocation: { latitude: lat, longitude: lon, label: currentResult.status === 'fulfilled'
         ? currentResult.value.data?.location?.name || 'Selected location'
-        : 'Selected location' },
+        : location.name },
       mapCenter: [lat, lon],
     }))
     setIsLoading(false)
@@ -66,13 +74,13 @@ export default function WeatherPage() {
   return (
     <div className="weather-dashboard">
       <form className="weather-search" onSubmit={loadWeather}>
-        <input value={latitude} onChange={(event) => setLatitude(event.target.value)} type="number" step="any" placeholder="Latitude" aria-label="Latitude" />
-        <input value={longitude} onChange={(event) => setLongitude(event.target.value)} type="number" step="any" placeholder="Longitude" aria-label="Longitude" />
+        <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Enter a city" aria-label="City" autoComplete="address-level2" />
         <button type="submit" disabled={isLoading}>
           {isLoading ? <LoaderCircle className="spin" size={16} /> : <Search size={16} />}
           {isLoading ? 'Loading' : 'Load weather'}
         </button>
       </form>
+      <p className="geocoding-note">City search uses Open-Meteo Geocoding; coordinates are resolved automatically.</p>
       {error && <p className="route-error" role="alert">{error}</p>}
       <CurrentWeather weather={current} />
       <WeatherForecast forecast={forecast} />
@@ -80,7 +88,7 @@ export default function WeatherPage() {
       {!current && !forecast.length && !hourly.length && !isLoading && !error && (
         <div className="simple-page-state">
           <h2>Weather</h2>
-          <p>Enter coordinates to load real current and forecast information from the backend.</p>
+          <p>Enter a city to load real current and forecast information from the backend.</p>
         </div>
       )}
     </div>

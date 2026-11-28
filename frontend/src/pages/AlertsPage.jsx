@@ -7,12 +7,11 @@ import {
   getAlerts,
   updateAlert,
 } from '../services/alertService'
-import { isValidCoordinate } from '../utils/coordinates'
+import { geocodeCity } from '../services/geocodingService'
 
 const initialForm = {
   name: '',
-  latitude: '',
-  longitude: '',
+  city: '',
   alert_type: 'RAIN',
   threshold: '60',
   enabled: true,
@@ -64,22 +63,21 @@ export default function AlertsPage() {
 
   async function addAlert(event) {
     event.preventDefault()
-    const latitude = Number(form.latitude)
-    const longitude = Number(form.longitude)
     const threshold = Number(form.threshold)
 
-    if (!form.name.trim() || !isValidCoordinate(latitude, longitude) || !thresholdValid(form.alert_type, threshold)) {
-      setError('Enter a name, valid coordinates, and a threshold appropriate for the alert type.')
+    if (!form.name.trim() || !form.city.trim() || !thresholdValid(form.alert_type, threshold)) {
+      setError('Enter an alert name, city, and a threshold appropriate for the alert type.')
       return
     }
 
     setIsLoading(true)
     setError('')
     try {
+      const location = await geocodeCity(form.city)
       await createAlert({
         name: form.name.trim(),
-        latitude,
-        longitude,
+        latitude: location.latitude,
+        longitude: location.longitude,
         alert_type: form.alert_type,
         threshold,
         enabled: form.enabled,
@@ -129,16 +127,13 @@ export default function AlertsPage() {
         </div>
         <form className="alert-form" onSubmit={addAlert}>
           <input name="name" value={form.name} onChange={updateField} placeholder="Alert name" aria-label="Alert name" />
+          <input name="city" value={form.city} onChange={updateField} placeholder="City" aria-label="City" autoComplete="address-level2" />
           <select name="alert_type" value={form.alert_type} onChange={updateField} aria-label="Alert type">
             <option value="RAIN">Heavy rainfall</option>
             <option value="TEMPERATURE">High temperature</option>
             <option value="WIND">Strong winds</option>
             <option value="WEATHER_RISK">Weather risk</option>
           </select>
-          <div className="coordinate-fields">
-            <input name="latitude" value={form.latitude} onChange={updateField} type="number" step="any" placeholder="Latitude" aria-label="Latitude" />
-            <input name="longitude" value={form.longitude} onChange={updateField} type="number" step="any" placeholder="Longitude" aria-label="Longitude" />
-          </div>
           <input name="threshold" value={form.threshold} onChange={updateField} type="number" step="any" placeholder="Threshold" aria-label="Threshold" />
           <label className="alert-enabled">
             <input name="enabled" type="checkbox" checked={form.enabled} onChange={updateField} />
@@ -149,6 +144,7 @@ export default function AlertsPage() {
             Create alert
           </button>
         </form>
+        <p className="geocoding-note">City names are resolved automatically before saving the alert.</p>
       </section>
 
       <section className="alert-list-section">

@@ -15,12 +15,12 @@ export default function Header({ title, onOpenChat }) {
   const { backendStatus } = useApp()
   const location = useLocation()
   const titlesByPath = {
-    '/': 'Dashboard',
-    '/navigation': 'Navigation',
-    '/weather': 'Weather',
-    '/alerts': 'Alerts',
-    '/saved': 'Saved locations',
-    '/settings': 'Settings',
+    '/app': 'Dashboard',
+    '/app/navigation': 'Navigation',
+    '/app/weather': 'Weather',
+    '/app/alerts': 'Alerts',
+    '/app/saved': 'Saved locations',
+    '/app/settings': 'Settings',
   }
   const statusLabel =
     backendStatus.state === 'connected'

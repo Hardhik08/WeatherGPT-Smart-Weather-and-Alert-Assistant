@@ -1,4 +1,4 @@
-import { Bot, User } from 'lucide-react'
+ import { Bot, User } from 'lucide-react'
 
 function formatTimestamp(value) {
   if (!value) return ''

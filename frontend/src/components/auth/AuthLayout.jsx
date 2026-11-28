@@ -1,0 +1,25 @@
+import { CloudSun } from 'lucide-react'
+import { Link } from 'react-router-dom'
+
+export default function AuthLayout({ title, description, children, footer }) {
+  return (
+    <main className="auth-page">
+      <Link to="/" className="public-brand auth-brand">
+        <span className="brand-mark"><CloudSun size={21} /></span>
+        <span>WeatherGPT</span>
+      </Link>
+      <section className="auth-card">
+        <div className="auth-card-heading">
+          <span className="eyebrow">Your journey starts here</span>
+          <h1>{title}</h1>
+          <p>{description}</p>
+        </div>
+        <p className="auth-notice" role="status">
+          Authentication is not connected yet. This form will not send or store credentials.
+        </p>
+        {children}
+        <div className="auth-footer">{footer}</div>
+      </section>
+    </main>
+  )
+}
