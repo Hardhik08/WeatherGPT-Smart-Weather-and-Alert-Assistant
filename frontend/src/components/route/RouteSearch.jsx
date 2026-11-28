@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Navigation, LoaderCircle } from 'lucide-react'
+import { useMap } from '../../context/MapContext'
 import { geocodeCity } from '../../services/geocodingService'
+import LocationAutocomplete from '../common/LocationAutocomplete'
 
 const initialForm = {
   sourceName: '',
@@ -18,7 +20,10 @@ function localDepartureTimestamp(date, time) {
 }
 
 export default function RouteSearch({ onSearch, isLoading }) {
+  const { mapState } = useMap()
   const [form, setForm] = useState(initialForm)
+  const [selectedSource, setSelectedSource] = useState(null)
+  const [selectedDestination, setSelectedDestination] = useState(null)
   const [error, setError] = useState('')
   const [isResolving, setIsResolving] = useState(false)
 
@@ -41,15 +46,25 @@ export default function RouteSearch({ onSearch, isLoading }) {
     }
 
     if (!form.sourceName.trim() || !form.destinationName.trim()) {
-      setError('Enter a source city and destination city.')
+      setError('Enter a source and destination location.')
       return
     }
 
     setIsResolving(true)
     try {
+      const [biasLat, biasLon] = mapState.mapCenter || []
+      const srcInput =
+        selectedSource && (selectedSource.label === form.sourceName || selectedSource.name === form.sourceName)
+          ? selectedSource
+          : form.sourceName
+      const dstInput =
+        selectedDestination && (selectedDestination.label === form.destinationName || selectedDestination.name === form.destinationName)
+          ? selectedDestination
+          : form.destinationName
+
       const [source, destination] = await Promise.all([
-        geocodeCity(form.sourceName),
-        geocodeCity(form.destinationName),
+        geocodeCity(srcInput, { lat: biasLat, lon: biasLon }),
+        geocodeCity(dstInput, { lat: biasLat, lon: biasLon }),
       ])
       onSearch({
         source,
@@ -58,7 +73,7 @@ export default function RouteSearch({ onSearch, isLoading }) {
         alternatives: form.alternatives,
       })
     } catch (geocodingError) {
-      setError(geocodingError.message || 'Unable to find one of those cities.')
+      setError(geocodingError.message || 'Unable to find one of those locations.')
     } finally {
       setIsResolving(false)
     }
@@ -79,11 +94,38 @@ export default function RouteSearch({ onSearch, isLoading }) {
       <div className="route-fields">
         <fieldset>
           <legend>Source</legend>
-          <input name="sourceName" value={form.sourceName} onChange={updateField} placeholder="Enter source city" autoComplete="address-level2" />
+          <LocationAutocomplete
+            name="sourceName"
+            value={form.sourceName}
+            onChange={(value) => {
+              setForm((current) => ({ ...current, sourceName: value }))
+              if (!value) setSelectedSource(null)
+            }}
+            onSelect={setSelectedSource}
+            placeholder="Start address, landmark, or city"
+            ariaLabel="Source location"
+            biasLat={mapState.mapCenter?.[0]}
+            biasLon={mapState.mapCenter?.[1]}
+            allowCurrentLocation
+            disabled={busy}
+          />
         </fieldset>
         <fieldset>
           <legend>Destination</legend>
-          <input name="destinationName" value={form.destinationName} onChange={updateField} placeholder="Enter destination city" autoComplete="address-level2" />
+          <LocationAutocomplete
+            name="destinationName"
+            value={form.destinationName}
+            onChange={(value) => {
+              setForm((current) => ({ ...current, destinationName: value }))
+              if (!value) setSelectedDestination(null)
+            }}
+            onSelect={setSelectedDestination}
+            placeholder="Destination address, landmark, or city"
+            ariaLabel="Destination location"
+            biasLat={mapState.mapCenter?.[0]}
+            biasLon={mapState.mapCenter?.[1]}
+            disabled={busy}
+          />
         </fieldset>
         <fieldset className="departure-fields">
           <legend>Departure</legend>
@@ -92,7 +134,7 @@ export default function RouteSearch({ onSearch, isLoading }) {
         </fieldset>
       </div>
 
-      <p className="geocoding-note">City names are matched automatically; coordinates are sent to the route service.</p>
+      <p className="geocoding-note">Pick exact suggestions from the dropdown or enter any place/address; exact coordinates are routed automatically.</p>
       <label className="route-alternatives">
         <input name="alternatives" type="checkbox" checked={form.alternatives} onChange={updateField} />
         Include alternative routes

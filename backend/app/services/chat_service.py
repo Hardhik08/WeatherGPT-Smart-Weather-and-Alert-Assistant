@@ -84,11 +84,21 @@ def _resolve_context_location(context: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def _context_bias_coords(context: dict[str, Any]) -> tuple[float | None, float | None]:
+    loc = _resolve_context_location(context)
+    if loc:
+        return loc["latitude"], loc["longitude"]
+    return None, None
+
+
 def _resolve_place_or_context(
     place: str | None,
     context: dict[str, Any],
 ) -> dict[str, Any] | None:
     if place and not _is_current_location_phrase(place):
+        bias_lat, bias_lon = _context_bias_coords(context)
+        if bias_lat is not None and bias_lon is not None:
+            return geocoding_service.geocode_place(place, bias_lat=bias_lat, bias_lon=bias_lon)
         return geocoding_service.geocode_place(place)
     return _resolve_context_location(context)
 
@@ -364,7 +374,18 @@ def _handle_map_control_intent(
         )
 
     if controls.zoom_location:
-        geo = geocoding_service.geocode_place(controls.zoom_location)
+        if _is_current_location_phrase(controls.zoom_location):
+            geo = _resolve_context_location(context)
+            if not geo:
+                raise LocationNotFoundError("Could not determine your current location to zoom to.")
+        else:
+            bias_lat, bias_lon = _context_bias_coords(context)
+            if bias_lat is not None and bias_lon is not None:
+                geo = geocoding_service.geocode_place(
+                    controls.zoom_location, bias_lat=bias_lat, bias_lon=bias_lon
+                )
+            else:
+                geo = geocoding_service.geocode_place(controls.zoom_location)
         zoom_payload: dict[str, Any] = {
             "latitude": geo["latitude"],
             "longitude": geo["longitude"],

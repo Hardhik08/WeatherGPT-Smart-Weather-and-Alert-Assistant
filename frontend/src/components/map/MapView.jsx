@@ -16,6 +16,7 @@ import { isValidCoordinate, leafletFromGeoJsonCoordinate } from '../../utils/coo
 import MapStyleSelector from './MapStyleSelector'
 import WeatherLayers from './WeatherLayers'
 import MapControls from './MapControls'
+import MapSearchBar from './MapSearchBar'
 import RouteLayer from './RouteLayer'
 import { environment } from '../../config/environment'
 
@@ -453,6 +454,10 @@ export default function MapView() {
         </div>
       )}
       <MapStyleSelector />
+      <MapSearchBar
+        onSelectLocation={queryPointWeather}
+        onError={(message) => setMapError(message)}
+      />
       <WeatherLayers />
       {mapError && <div className="map-error" role="alert">{mapError}</div>}
     </div>

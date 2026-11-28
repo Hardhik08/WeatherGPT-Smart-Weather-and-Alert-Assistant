@@ -13,6 +13,7 @@ from app.extensions import cors, db, migrate
 from app.routes.alerts import alerts_bp
 from app.routes.auth import auth_bp
 from app.routes.chat import chat_bp
+from app.routes.geocoding import geocode_bp
 from app.routes.health import health_bp
 from app.routes.locations import locations_bp
 from app.routes.routing import routing_bp
@@ -92,6 +93,7 @@ def create_app(
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(chat_bp)
+    app.register_blueprint(geocode_bp)
     app.register_blueprint(weather_bp)
     app.register_blueprint(routing_bp)
     app.register_blueprint(traffic_bp)
