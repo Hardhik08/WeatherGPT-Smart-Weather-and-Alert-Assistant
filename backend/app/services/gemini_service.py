@@ -129,6 +129,7 @@ def extract_intent(
         "- Resolve relative dates like 'today', 'tomorrow', '8 AM' against the provided current_local_time and preserve its timezone offset.\n"
         "- If the user asks about traveling between two places (e.g. 'Can I travel from A to B...'), use ROUTE_WEATHER_ANALYSIS and set requires_weather_analysis=true.\n"
         "- If the user asks to show/hide layers, switch map style, open/close map, zoom, or fit route, use MAP_CONTROL.\n"
+        "- If the user says 'my location', 'current location', 'my area', or 'here', set location/source to null—never put 'current location' or 'my location' as a literal place string.\n"
         "- Recall saved user_memory (such as home city, preferred departure times, or travel notes) whenever the user omits them so you do not ask repeatedly.\n"
         "- If required source or destination for a route is missing and not inferable from context or user_memory, set needs_clarification=true with a short clarification_question."
     )

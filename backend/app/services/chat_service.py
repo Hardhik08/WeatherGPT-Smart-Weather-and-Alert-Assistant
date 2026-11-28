@@ -60,6 +60,20 @@ def _recent_history_dicts(session: ChatSession, limit: int = 6) -> list[dict[str
     return [{"role": m.role, "content": m.content} for m in recent]
 
 
+def _is_current_location_phrase(value: str | None) -> bool:
+    if not isinstance(value, str):
+        return False
+    normalized = " ".join(value.strip().lower().split())
+    return normalized in {
+        "current location",
+        "my location",
+        "my current location",
+        "current_location",
+        "here",
+        "my area",
+    }
+
+
 def _resolve_context_location(context: dict[str, Any]) -> dict[str, Any] | None:
     selected = context.get("selected_location")
     if isinstance(selected, dict) and "latitude" in selected and "longitude" in selected:
@@ -68,6 +82,15 @@ def _resolve_context_location(context: dict[str, Any]) -> dict[str, Any] | None:
         except ValidationAppError:
             return None
     return None
+
+
+def _resolve_place_or_context(
+    place: str | None,
+    context: dict[str, Any],
+) -> dict[str, Any] | None:
+    if place and not _is_current_location_phrase(place):
+        return geocoding_service.geocode_place(place)
+    return _resolve_context_location(context)
 
 
 def _summarize_route_weather(analysis: dict[str, Any]) -> dict[str, Any] | None:
@@ -126,13 +149,18 @@ def _handle_route_intent(
 
     app = current_app._get_current_object()
 
-    def _geocode(place: str) -> dict[str, Any]:
+    def _resolve_endpoint(place: str) -> dict[str, Any]:
         with app.app_context():
-            return geocoding_service.geocode_place(place)
+            resolved = _resolve_place_or_context(place, context)
+            if resolved is None:
+                raise LocationNotFoundError(
+                    "I don't have your current location yet. Please allow browser location access, click on the map, or specify a city name."
+                )
+            return resolved
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        src_future = executor.submit(_geocode, extracted.source)
-        dst_future = executor.submit(_geocode, extracted.destination)
+        src_future = executor.submit(_resolve_endpoint, extracted.source)
+        dst_future = executor.submit(_resolve_endpoint, extracted.destination)
         src_geo = src_future.result()
         dst_geo = dst_future.result()
 
@@ -225,14 +253,17 @@ def _handle_weather_intent(
 ) -> tuple[dict[str, Any], dict[str, Any] | None, list[dict[str, Any]], dict[str, str]]:
     provider_status = {"weather": "available", "routing": "available", "traffic": "unavailable"}
 
-    if extracted.location:
-        target = geocoding_service.geocode_place(extracted.location)
-    else:
-        target = _resolve_context_location(context)
+    target = _resolve_place_or_context(extracted.location, context)
 
     if not target:
         return (
-            {"clarification": "Which city or location would you like me to check the weather for?"},
+            {
+                "clarification": (
+                    "I don't have your current location yet. Allow browser location access, "
+                    "click the locate button or anywhere on the map, or tell me your city name "
+                    "(or save your home city in Settings → AI Memory)."
+                )
+            },
             None,
             [],
             provider_status,
@@ -272,14 +303,12 @@ def _handle_traffic_intent(
     context: dict[str, Any],
 ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, str]]:
     provider_status = {"weather": "available", "routing": "available", "traffic": "unavailable"}
-    target = (
-        geocoding_service.geocode_place(extracted.location)
-        if extracted.location
-        else _resolve_context_location(context)
-    )
+    target = _resolve_place_or_context(extracted.location, context)
     if not target:
         return (
-            {"clarification": "Please specify a location to check traffic conditions."},
+            {
+                "clarification": "Please allow location access, select a point on the map, or specify a city to check traffic."
+            },
             [],
             provider_status,
         )
@@ -375,11 +404,7 @@ def _handle_alert_create_intent(
         )
 
     loc_name = cfg.location or extracted.location
-    target = (
-        geocoding_service.geocode_place(loc_name)
-        if loc_name
-        else _resolve_context_location(context)
-    )
+    target = _resolve_place_or_context(loc_name, context)
     if not target:
         return (
             {"clarification": "Which location should this weather alert monitor?"},

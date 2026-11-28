@@ -227,3 +227,59 @@ def test_chat_transcript_secure_filename_sanitizes_traversal(client, mocker):
     del_res = client.delete("/api/chat/history/session_cleanup_99")
     assert del_res.status_code == 200
     assert not cleanup_path.exists()
+
+
+def test_chat_current_location_phrase_uses_selected_location_or_asks_cleanly(client, mocker):
+    mocker.patch(
+        "app.services.gemini_service.extract_intent",
+        return_value=ExtractedIntent(
+            intent="WEATHER_QUERY",
+            location="current location",
+        ),
+    )
+
+    # Without selected_location, returns friendly clarification instead of geocoding error
+    no_loc = client.post(
+        "/api/chat",
+        json={"session_id": "loc_test_1", "message": "Check the weather at my location"},
+    )
+    assert no_loc.status_code == 200
+    assert "allow browser location" in no_loc.get_json()["data"]["reply"].lower()
+
+    # With selected_location coordinates, skips geocoding 'current location' and fetches weather
+    mocker.patch(
+        "app.services.weather_service.get_current_weather",
+        return_value={
+            "location": {"name": "Current location", "latitude": 17.385, "longitude": 78.4867},
+            "temperature_c": 29.0,
+            "condition": "Clear sky",
+            "wind_speed_kmh": 10.0,
+        },
+    )
+    mocker.patch(
+        "app.services.weather_service.get_point_weather",
+        return_value={"precipitation_probability": 5},
+    )
+    mocker.patch(
+        "app.services.gemini_service.generate_reply",
+        return_value="It is currently 29.0°C and clear at your location.",
+    )
+
+    with_loc = client.post(
+        "/api/chat",
+        json={
+            "session_id": "loc_test_2",
+            "message": "Check the weather at my location",
+            "context": {
+                "selected_location": {
+                    "latitude": 17.385,
+                    "longitude": 78.4867,
+                    "label": "Current location",
+                }
+            },
+        },
+    )
+    assert with_loc.status_code == 200
+    data = with_loc.get_json()["data"]
+    assert data["weather_summary"]["temperature_c"] == 29.0
+    assert "29.0" in data["reply"]
