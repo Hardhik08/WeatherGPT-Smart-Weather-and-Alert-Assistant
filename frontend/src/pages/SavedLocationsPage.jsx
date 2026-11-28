@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { Bookmark, MapPin, Plus, Trash2, LoaderCircle } from 'lucide-react'
 import { deleteLocation, getLocations, saveLocation } from '../services/locationService'
 import { useMap } from '../context/MapContext'
-import { isValidCoordinate } from '../utils/coordinates'
+import { geocodeCity } from '../services/geocodingService'
 
 export default function SavedLocationsPage() {
   const { setMapState } = useMap()
   const [locations, setLocations] = useState([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
-  const [form, setForm] = useState({ name: '', latitude: '', longitude: '' })
+  const [form, setForm] = useState({ name: '', city: '' })
 
   async function loadLocations() {
     setIsLoading(true)
@@ -34,18 +34,21 @@ export default function SavedLocationsPage() {
 
   async function addLocation(event) {
     event.preventDefault()
-    const latitude = Number(form.latitude)
-    const longitude = Number(form.longitude)
-    if (!form.name.trim() || !isValidCoordinate(latitude, longitude)) {
-      setError('Enter a name and valid latitude and longitude.')
+    if (!form.name.trim() || !form.city.trim()) {
+      setError('Enter a saved location name and city.')
       return
     }
 
     setIsLoading(true)
     setError('')
     try {
-      await saveLocation({ name: form.name.trim(), latitude, longitude })
-      setForm({ name: '', latitude: '', longitude: '' })
+      const location = await geocodeCity(form.city)
+      await saveLocation({
+        name: form.name.trim(),
+        latitude: location.latitude,
+        longitude: location.longitude,
+      })
+      setForm({ name: '', city: '' })
       await loadLocations()
     } catch (requestError) {
       setError(requestError.message || 'Unable to save location.')
@@ -87,16 +90,14 @@ export default function SavedLocationsPage() {
           <div><span>Persistence</span><strong>Saved locations</strong></div>
         </div>
         <form onSubmit={addLocation}>
-          <input name="name" value={form.name} onChange={updateField} placeholder="Location name" aria-label="Location name" />
-          <div className="coordinate-fields">
-            <input name="latitude" value={form.latitude} onChange={updateField} type="number" step="any" placeholder="Latitude" aria-label="Latitude" />
-            <input name="longitude" value={form.longitude} onChange={updateField} type="number" step="any" placeholder="Longitude" aria-label="Longitude" />
-          </div>
+          <input name="name" value={form.name} onChange={updateField} placeholder="Saved location name" aria-label="Saved location name" />
+          <input name="city" value={form.city} onChange={updateField} placeholder="City" aria-label="City" autoComplete="address-level2" />
           <button type="submit" disabled={isLoading}>
             {isLoading ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />}
             Save location
           </button>
         </form>
+        <p className="geocoding-note">Enter a city; its coordinates are resolved automatically.</p>
       </section>
 
       <section className="saved-location-list">
@@ -110,7 +111,7 @@ export default function SavedLocationsPage() {
               <MapPin size={16} />
               <div>
                 <strong>{location.name}</strong>
-                <span>{location.latitude}, {location.longitude}</span>
+                <span>Select to view on map</span>
               </div>
             </button>
             <button

@@ -12,12 +12,12 @@ import { useApp } from '../../context/AppContext'
 import { NavLink } from 'react-router-dom'
 
 const navigation = [
-  { path: '/', id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { path: '/navigation', id: 'navigation', label: 'Navigation', icon: Map },
-  { path: '/weather', id: 'weather', label: 'Weather', icon: CloudSun },
-  { path: '/alerts', id: 'alerts', label: 'Alerts', icon: Bell },
-  { path: '/saved', id: 'saved', label: 'Saved', icon: Bookmark },
-  { path: '/settings', id: 'settings', label: 'Settings', icon: Settings },
+  { path: '/app', id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/app/navigation', id: 'navigation', label: 'Navigation', icon: Map },
+  { path: '/app/weather', id: 'weather', label: 'Weather', icon: CloudSun },
+  { path: '/app/alerts', id: 'alerts', label: 'Alerts', icon: Bell },
+  { path: '/app/saved', id: 'saved', label: 'Saved', icon: Bookmark },
+  { path: '/app/settings', id: 'settings', label: 'Settings', icon: Settings },
 ]
 
 export default function Sidebar() {
@@ -46,7 +46,7 @@ export default function Sidebar() {
           return (
             <NavLink
               to={path}
-              end={path === '/'}
+              end={path === '/app'}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               key={path}
               title={sidebarExpanded ? undefined : label}

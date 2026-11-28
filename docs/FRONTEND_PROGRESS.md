@@ -81,6 +81,46 @@
 - `frontend/src/components/layout/AppLayout.jsx`
 - `docs/FRONTEND_PROGRESS.md`
 
+## Public home and authentication screens
+
+**STATUS:** UI COMPLETED; BACKEND AUTHENTICATION BLOCKED
+
+### Implemented
+- Added a public home page with login and registration entry points.
+- Added login, registration, and forgot-password screens.
+- Added `/app/*` protected service routes and guest redirects to login.
+- Added a signed-in home state prepared to display all service links.
+- Added explicit UI messaging that authentication is not connected.
+- Forms do not submit or persist credentials; passwords clear after form submission.
+- Documented requested HTTP-only cookie authentication as pending backend support.
+
+### Files created
+- `frontend/src/context/AuthContext.jsx`
+- `frontend/src/components/routing/AppRouter.jsx`
+- `frontend/src/components/auth/AuthLayout.jsx`
+- `frontend/src/pages/HomePage.jsx`
+- `frontend/src/pages/LoginPage.jsx`
+- `frontend/src/pages/RegisterPage.jsx`
+- `frontend/src/pages/ForgotPasswordPage.jsx`
+
+### Files modified
+- `frontend/src/App.jsx`
+- `frontend/src/components/layout/AppLayout.jsx`
+- `frontend/src/components/layout/Sidebar.jsx`
+- `frontend/src/components/layout/Header.jsx`
+- `frontend/src/index.css`
+- `frontend/README.md`
+
+### Validation
+- Production build and lint completed.
+- Browser smoke checks confirmed landing, login, registration, and reset pages render.
+- Browser smoke check confirmed guest visits to `/app/weather` redirect to `/login`.
+- Login submission did not send credentials and cleared the password input.
+
+### Blocker
+- No backend auth endpoints or cookie/session contract exist in `docs/API_CONTRACT.md` or visible backend files.
+- Real login, registration, password reset, and authenticated service access cannot be enabled until the backend auth contract is provided.
+
 ## Phase 9 completion
 
 **STATUS:** COMPLETED

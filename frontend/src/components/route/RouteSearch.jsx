@@ -1,13 +1,10 @@
 import { useState } from 'react'
 import { Navigation, LoaderCircle } from 'lucide-react'
+import { geocodeCity } from '../../services/geocodingService'
 
 const initialForm = {
   sourceName: '',
-  sourceLatitude: '',
-  sourceLongitude: '',
   destinationName: '',
-  destinationLatitude: '',
-  destinationLongitude: '',
   departureDate: '',
   departureTime: '',
   alternatives: true,
@@ -23,6 +20,7 @@ function localDepartureTimestamp(date, time) {
 export default function RouteSearch({ onSearch, isLoading }) {
   const [form, setForm] = useState(initialForm)
   const [error, setError] = useState('')
+  const [isResolving, setIsResolving] = useState(false)
 
   function updateField(event) {
     const { name, value, type, checked } = event.target
@@ -32,7 +30,7 @@ export default function RouteSearch({ onSearch, isLoading }) {
     }))
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setError('')
 
@@ -42,49 +40,31 @@ export default function RouteSearch({ onSearch, isLoading }) {
       return
     }
 
-    const payload = {
-      source: {
-        name: form.sourceName.trim(),
-        latitude: Number(form.sourceLatitude),
-        longitude: Number(form.sourceLongitude),
-      },
-      destination: {
-        name: form.destinationName.trim(),
-        latitude: Number(form.destinationLatitude),
-        longitude: Number(form.destinationLongitude),
-      },
-      departure_time: departureTime,
-      alternatives: form.alternatives,
-    }
-
-    if (
-      !payload.source.name ||
-      !payload.destination.name ||
-      !Number.isFinite(payload.source.latitude) ||
-      !Number.isFinite(payload.source.longitude) ||
-      !Number.isFinite(payload.destination.latitude) ||
-      !Number.isFinite(payload.destination.longitude)
-    ) {
-      setError('Enter names and valid numeric coordinates for both locations.')
+    if (!form.sourceName.trim() || !form.destinationName.trim()) {
+      setError('Enter a source city and destination city.')
       return
     }
 
-    if (
-      payload.source.latitude < -90 ||
-      payload.source.latitude > 90 ||
-      payload.destination.latitude < -90 ||
-      payload.destination.latitude > 90 ||
-      payload.source.longitude < -180 ||
-      payload.source.longitude > 180 ||
-      payload.destination.longitude < -180 ||
-      payload.destination.longitude > 180
-    ) {
-      setError('Latitude must be between -90 and 90; longitude must be between -180 and 180.')
-      return
+    setIsResolving(true)
+    try {
+      const [source, destination] = await Promise.all([
+        geocodeCity(form.sourceName),
+        geocodeCity(form.destinationName),
+      ])
+      onSearch({
+        source,
+        destination,
+        departure_time: departureTime,
+        alternatives: form.alternatives,
+      })
+    } catch (geocodingError) {
+      setError(geocodingError.message || 'Unable to find one of those cities.')
+    } finally {
+      setIsResolving(false)
     }
-
-    onSearch(payload)
   }
+
+  const busy = isLoading || isResolving
 
   return (
     <form className="route-search" onSubmit={submit}>
@@ -99,19 +79,11 @@ export default function RouteSearch({ onSearch, isLoading }) {
       <div className="route-fields">
         <fieldset>
           <legend>Source</legend>
-          <input name="sourceName" value={form.sourceName} onChange={updateField} placeholder="City or location name" />
-          <div className="coordinate-fields">
-            <input name="sourceLatitude" value={form.sourceLatitude} onChange={updateField} type="number" step="any" placeholder="Latitude" />
-            <input name="sourceLongitude" value={form.sourceLongitude} onChange={updateField} type="number" step="any" placeholder="Longitude" />
-          </div>
+          <input name="sourceName" value={form.sourceName} onChange={updateField} placeholder="Enter source city" autoComplete="address-level2" />
         </fieldset>
         <fieldset>
           <legend>Destination</legend>
-          <input name="destinationName" value={form.destinationName} onChange={updateField} placeholder="City or location name" />
-          <div className="coordinate-fields">
-            <input name="destinationLatitude" value={form.destinationLatitude} onChange={updateField} type="number" step="any" placeholder="Latitude" />
-            <input name="destinationLongitude" value={form.destinationLongitude} onChange={updateField} type="number" step="any" placeholder="Longitude" />
-          </div>
+          <input name="destinationName" value={form.destinationName} onChange={updateField} placeholder="Enter destination city" autoComplete="address-level2" />
         </fieldset>
         <fieldset className="departure-fields">
           <legend>Departure</legend>
@@ -120,15 +92,16 @@ export default function RouteSearch({ onSearch, isLoading }) {
         </fieldset>
       </div>
 
+      <p className="geocoding-note">City names are matched automatically; coordinates are sent to the route service.</p>
       <label className="route-alternatives">
         <input name="alternatives" type="checkbox" checked={form.alternatives} onChange={updateField} />
         Include alternative routes
       </label>
 
       {error && <p className="route-error" role="alert">{error}</p>}
-      <button className="route-submit" type="submit" disabled={isLoading}>
-        {isLoading ? <LoaderCircle className="spin" size={16} /> : <Navigation size={16} />}
-        {isLoading ? 'Generating route...' : 'Generate route'}
+      <button className="route-submit" type="submit" disabled={busy}>
+        {busy ? <LoaderCircle className="spin" size={16} /> : <Navigation size={16} />}
+        {isResolving ? 'Finding cities...' : isLoading ? 'Generating route...' : 'Generate route'}
       </button>
     </form>
   )

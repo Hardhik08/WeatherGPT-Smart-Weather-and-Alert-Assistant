@@ -24,8 +24,8 @@ export default function ChatPanel({ onQuerySubmitted }) {
 
   async function submitMessage(content = draft) {
     if (!content.trim()) return
-    await sendMessage(content)
     setDraft('')
+    await sendMessage(content)
     onQuerySubmitted?.()
   }
 
@@ -103,6 +103,7 @@ export default function ChatPanel({ onQuerySubmitted }) {
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
+          disabled={isLoading}
           placeholder="Ask about weather or routes..."
           aria-label="Chat message"
         />

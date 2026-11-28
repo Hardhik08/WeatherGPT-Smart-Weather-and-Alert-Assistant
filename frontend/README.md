@@ -43,6 +43,8 @@ npm run preview
 - `src/utils/mapActionHandler.js` validates and executes structured chat map actions.
 - Leaflet route and marker coordinates are converted from contract `[longitude, latitude]` values to Leaflet `[latitude, longitude]` values.
 - `BrowserRouter` provides page navigation for Dashboard, Navigation, Weather, Alerts, Saved Locations, and Settings.
+- Public home, login, registration, and password-reset screens are UI-only until backend authentication endpoints are documented and implemented. No fake login state or credential persistence is used.
+- Authentication was requested to use secure, HTTP-only cookies when backend support is added; the UI-only phase does not create or persist a session.
 
 ## API contract
 
@@ -59,6 +61,7 @@ Integrated capabilities:
 - Saved-location list/create/delete
 
 Live provider data requires the corresponding Flask endpoints. The frontend does not generate weather, traffic, route geometry, or travel-risk measurements.
+City-name entry is resolved through the public Open-Meteo Geocoding API. The entered city name is sent to Open-Meteo; only the resulting coordinates are sent to the documented Flask endpoints.
 
 ## Map providers
 

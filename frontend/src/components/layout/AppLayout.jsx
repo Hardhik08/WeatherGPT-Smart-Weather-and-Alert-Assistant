@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import Header from './Header'
 import ChatPanel from './ChatPanel'
@@ -12,12 +12,12 @@ import SavedLocationsPage from '../../pages/SavedLocationsPage'
 import NavigationPage from '../../pages/NavigationPage'
 
 const routeTitles = {
-  '/': 'dashboard',
-  '/navigation': 'navigation',
-  '/weather': 'weather',
-  '/alerts': 'alerts',
-  '/saved': 'saved',
-  '/settings': 'settings',
+  '/app': 'dashboard',
+  '/app/navigation': 'navigation',
+  '/app/weather': 'weather',
+  '/app/alerts': 'alerts',
+  '/app/saved': 'saved',
+  '/app/settings': 'settings',
 }
 
 export default function AppLayout() {
@@ -50,15 +50,7 @@ export default function AppLayout() {
           </aside>
         </div>
         <section className="page-region" aria-label={`${currentPage} panel`}>
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/navigation" element={<NavigationPage />} />
-            <Route path="/weather" element={<WeatherPage />} />
-            <Route path="/alerts" element={<AlertsPage />} />
-            <Route path="/saved" element={<SavedLocationsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <Outlet />
         </section>
       </main>
     </div>
