@@ -10,7 +10,7 @@ from typing import Any
 from flask import current_app
 
 from app.extensions import db
-from app.models import ChatMessage, ChatSession, WeatherAlert
+from app.models import ChatMessage, ChatSession, User, WeatherAlert
 from app.schemas.chat_schema import ExtractedIntent
 from app.services import (
     chat_storage_service,
@@ -20,6 +20,7 @@ from app.services import (
     risk_service,
     routing_service,
     traffic_service,
+    user_memory_service,
     weather_service,
 )
 from app.utils.datetime_utils import format_iso_datetime, parse_iso_datetime, utc_now
@@ -428,6 +429,13 @@ def process_chat_message(
             else None
         )
     )
+    user_obj = (
+        db.session.query(User).filter_by(user_id=resolved_user_id).first()
+        if resolved_user_id
+        else None
+    )
+    user_memory = user_memory_service.load_user_memory_for_chat(user_obj)
+
     session = _get_or_create_session(cleaned_session_id, user_id=resolved_user_id)
     history = _recent_history_dicts(session, limit=6)
 
@@ -436,6 +444,7 @@ def process_chat_message(
         history=history,
         context=ui_context,
         current_iso_time=_current_local_iso(),
+        user_memory=user_memory,
     )
 
     route_data = None
@@ -519,6 +528,7 @@ def process_chat_message(
             intent_name=extracted.intent,
             verified_data=verified_data,
             history=history,
+            user_memory=user_memory,
         )
 
     user_msg = ChatMessage(

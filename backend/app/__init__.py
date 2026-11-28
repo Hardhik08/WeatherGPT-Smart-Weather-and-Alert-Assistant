@@ -16,6 +16,7 @@ from app.routes.chat import chat_bp
 from app.routes.health import health_bp
 from app.routes.locations import locations_bp
 from app.routes.routing import routing_bp
+from app.routes.settings import settings_bp
 from app.routes.traffic import traffic_bp
 from app.routes.weather import weather_bp
 from app.scheduler.alert_scheduler import init_scheduler
@@ -96,6 +97,7 @@ def create_app(
     app.register_blueprint(traffic_bp)
     app.register_blueprint(alerts_bp)
     app.register_blueprint(locations_bp)
+    app.register_blueprint(settings_bp)
     _register_error_handlers(app)
     init_scheduler(app)
 

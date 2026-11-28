@@ -25,12 +25,13 @@ def test_map_action_validation():
 
     filtered = filter_valid_map_actions(
         [
-            {"type": "SET_MAP_STYLE", "payload": {"style": "dark"}},
+            {"type": "SET_MAP_STYLE", "payload": {"style": "terrain"}},
             {"type": "INVALID_ACTION", "payload": {}},
             {"type": "ACTIVATE_LAYER", "payload": {"layer": "rainfall"}},
         ]
     )
     assert len(filtered) == 2
+    assert validate_map_action({"type": "SET_MAP_STYLE", "payload": {"style": "dark"}}) is None
 
 
 def test_chat_route_weather_orchestration_and_history(client, mocker):
