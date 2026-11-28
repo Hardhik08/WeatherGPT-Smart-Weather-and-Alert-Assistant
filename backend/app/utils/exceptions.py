@@ -34,6 +34,16 @@ class ValidationAppError(AppError):
     code = "VALIDATION_ERROR"
 
 
+class AuthenticationError(AppError):
+    status_code = 401
+    code = "AUTHENTICATION_REQUIRED"
+
+
+class ConflictError(AppError):
+    status_code = 409
+    code = "CONFLICT"
+
+
 class NotFoundError(AppError):
     status_code = 404
     code = "RESOURCE_NOT_FOUND"

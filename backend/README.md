@@ -12,6 +12,7 @@ Flask + MySQL + Google Gemini backend for **WeatherGPT: Smart Weather & Navigati
   - `app/models/saved_location.py` (`SavedLocation`)
 - **API Blueprints (`/api`):**
   - `app/routes/health.py` — `GET /api/health`
+  - `app/routes/auth.py` — `POST /api/auth/{register,login,logout}`, `GET /api/auth/me`
   - `app/routes/chat.py` — `POST /api/chat`, `GET/DELETE /api/chat/history/<session_id>`
   - `app/routes/weather.py` — `GET /api/weather/{current,forecast,hourly,point}`
   - `app/routes/routing.py` — `POST /api/routes/{generate,weather-analysis}`

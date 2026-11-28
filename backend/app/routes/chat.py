@@ -9,6 +9,7 @@ from app.services.chat_service import (
     get_session_history,
     process_chat_message,
 )
+from app.utils.auth import get_current_user_optional
 from app.utils.exceptions import ValidationAppError
 from app.utils.response import success_response
 from app.utils.validators import get_json_body
@@ -23,6 +24,9 @@ def chat_endpoint():
     message = body.get("message")
     context = body.get("context")
     user_id = body.get("user_id")
+    current_user = get_current_user_optional()
+    if current_user is not None:
+        user_id = current_user.user_id
 
     if not isinstance(session_id, str) or not session_id.strip():
         raise ValidationAppError("session_id must be a non-empty string.")

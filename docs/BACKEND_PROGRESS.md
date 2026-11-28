@@ -44,3 +44,5 @@ Status: Completed
 ### Additional Enhancements Completed
 - Configured `TOMTOM_API_KEY` in `backend/.env` and verified live `/api/traffic/flow`, `/api/traffic/incidents`, and `/api/health` (`traffic_provider: available`).
 - Added local `.txt` chat transcript storage (`app/services/chat_storage_service.py`) under `backend/storage/chat_logs/` (excluded in `.gitignore`) with MySQL metadata columns (`user_id`, `file_name`, `secure_filename`, `mime_type`, `file_path`, `file_size_bytes`) migrated via Alembic (`08444a869209`).
+- Parallelized geocoding, route weather sampling (`ThreadPoolExecutor`), and traffic lookup to cut `/api/chat` response latency below the frontend's 15s Axios timeout.
+- Implemented bearer-token authentication (`User` & `AuthToken` models, `app/services/auth_service.py`, `app/utils/auth.py`, `app/routes/auth.py`) with `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, and optional user linking in `POST /api/chat`, migrated via Alembic (`cbdf789d8e8d`).

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -121,8 +122,17 @@ def _handle_route_intent(
     else:
         departure_str = _current_local_iso()
 
-    src_geo = geocoding_service.geocode_place(extracted.source)
-    dst_geo = geocoding_service.geocode_place(extracted.destination)
+    app = current_app._get_current_object()
+
+    def _geocode(place: str) -> dict[str, Any]:
+        with app.app_context():
+            return geocoding_service.geocode_place(place)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        src_future = executor.submit(_geocode, extracted.source)
+        dst_future = executor.submit(_geocode, extracted.destination)
+        src_geo = src_future.result()
+        dst_geo = dst_future.result()
 
     routes = routing_service.generate_routes(
         source=src_geo,
@@ -135,30 +145,42 @@ def _handle_route_intent(
 
     risk_data = None
     weather_summary = None
-    analysis = None
-    try:
-        analysis = risk_service.analyze_route_weather(
-            route_id=primary_route["route_id"],
-            departure_time=departure_str,
-            coordinates=primary_route["geometry"]["coordinates"],
-            duration_minutes=primary_route["duration_minutes"],
-        )
-        overall = analysis["overall_risk"]
-        risk_data = {
-            "score": overall["score"],
-            "level": overall["level"],
-            "summary": overall["summary"],
-            "factors": overall["factors"],
-        }
-        weather_summary = _summarize_route_weather(analysis)
-        if overall["level"] == "UNAVAILABLE":
-            provider_status["weather"] = "unavailable"
-    except WeatherProviderError:
-        provider_status["weather"] = "unavailable"
 
-    traffic_info = traffic_service.get_traffic_flow(dst_geo["latitude"], dst_geo["longitude"])
-    if traffic_info.get("available"):
-        provider_status["traffic"] = "available"
+    def _run_risk() -> dict[str, Any]:
+        with app.app_context():
+            return risk_service.analyze_route_weather(
+                route_id=primary_route["route_id"],
+                departure_time=departure_str,
+                coordinates=primary_route["geometry"]["coordinates"],
+                duration_minutes=primary_route["duration_minutes"],
+            )
+
+    def _run_traffic() -> dict[str, Any]:
+        with app.app_context():
+            return traffic_service.get_traffic_flow(dst_geo["latitude"], dst_geo["longitude"])
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        risk_future = executor.submit(_run_risk)
+        traffic_future = executor.submit(_run_traffic)
+
+        try:
+            analysis = risk_future.result()
+            overall = analysis["overall_risk"]
+            risk_data = {
+                "score": overall["score"],
+                "level": overall["level"],
+                "summary": overall["summary"],
+                "factors": overall["factors"],
+            }
+            weather_summary = _summarize_route_weather(analysis)
+            if overall["level"] == "UNAVAILABLE":
+                provider_status["weather"] = "unavailable"
+        except WeatherProviderError:
+            provider_status["weather"] = "unavailable"
+
+        traffic_info = traffic_future.result()
+        if traffic_info.get("available"):
+            provider_status["traffic"] = "available"
 
     is_alt_request = extracted.intent == "ALTERNATIVE_ROUTE" and bool(alternative_routes)
     chosen_route = alternative_routes[0] if is_alt_request else primary_route

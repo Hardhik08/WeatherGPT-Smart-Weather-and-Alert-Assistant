@@ -3,6 +3,7 @@
 from app.models.alert import AlertHistory, WeatherAlert
 from app.models.chat import ChatMessage, ChatSession
 from app.models.saved_location import SavedLocation
+from app.models.user import AuthToken, User
 
 __all__ = [
     "ChatSession",
@@ -10,4 +11,6 @@ __all__ = [
     "WeatherAlert",
     "AlertHistory",
     "SavedLocation",
+    "User",
+    "AuthToken",
 ]

@@ -82,6 +82,7 @@ class Config:
     ).rstrip("/")
 
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+    AUTH_TOKEN_TTL_SECONDS = _as_int("AUTH_TOKEN_TTL_SECONDS", 7 * 24 * 3600)
     CHAT_STORAGE_DIR = os.getenv(
         "CHAT_STORAGE_DIR", str(BACKEND_DIR / "storage" / "chat_logs")
     )

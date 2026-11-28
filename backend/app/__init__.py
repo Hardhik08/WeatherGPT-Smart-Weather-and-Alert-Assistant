@@ -11,6 +11,7 @@ from werkzeug.exceptions import HTTPException
 from app.config import get_config_class
 from app.extensions import cors, db, migrate
 from app.routes.alerts import alerts_bp
+from app.routes.auth import auth_bp
 from app.routes.chat import chat_bp
 from app.routes.health import health_bp
 from app.routes.locations import locations_bp
@@ -85,6 +86,7 @@ def create_app(
     migrate.init_app(app, db)
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp)
     app.register_blueprint(chat_bp)
     app.register_blueprint(weather_bp)
     app.register_blueprint(routing_bp)

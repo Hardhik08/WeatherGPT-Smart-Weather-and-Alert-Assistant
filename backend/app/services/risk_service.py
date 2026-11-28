@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -355,6 +356,30 @@ def analyze_route_weather(
     days_ahead = max(1, (ensure_utc(max_arrival_dt).date() - utc_now().date()).days + 2)
     forecast_days = min(16, max(2, days_ahead))
 
+    app = current_app._get_current_object()
+
+    def _fetch_sample_rows(sample: dict[str, float]) -> list[dict[str, Any]] | None:
+        with app.app_context():
+            try:
+                return get_hourly_window_for_route(
+                    sample["latitude"], sample["longitude"], forecast_days=forecast_days
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Weather lookup failed for route segment (%.4f, %.4f): %s",
+                    sample["latitude"],
+                    sample["longitude"],
+                    exc,
+                )
+                return None
+
+    worker_count = max(1, min(6, len(samples)))
+    if worker_count > 1:
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            sample_hourly_lists = list(executor.map(_fetch_sample_rows, samples))
+    else:
+        sample_hourly_lists = [_fetch_sample_rows(s) for s in samples]
+
     analyzed_segments: list[dict[str, Any]] = []
     segment_weights_and_scores: list[tuple[float, float]] = []
 
@@ -367,19 +392,8 @@ def analyze_route_weather(
         eta_dt = departure_dt + timedelta(minutes=total_duration_min * fraction)
         eta_iso = format_iso_datetime(eta_dt)
 
-        matched_weather = None
-        try:
-            hourly_rows = get_hourly_window_for_route(
-                sample["latitude"], sample["longitude"], forecast_days=forecast_days
-            )
-            matched_weather = _match_forecast_for_time(hourly_rows, eta_dt)
-        except Exception as exc:
-            logger.warning(
-                "Weather lookup failed for route segment (%.4f, %.4f): %s",
-                sample["latitude"],
-                sample["longitude"],
-                exc,
-            )
+        hourly_rows = sample_hourly_lists[idx]
+        matched_weather = _match_forecast_for_time(hourly_rows, eta_dt) if hourly_rows else None
 
         risk_info = calculate_segment_risk(matched_weather)
         data_available = matched_weather is not None and risk_info["score"] is not None
