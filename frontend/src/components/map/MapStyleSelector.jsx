@@ -28,7 +28,13 @@ export default function MapStyleSelector() {
             key={style.id}
             className={mapState.mapStyle === style.id ? 'active' : ''}
             onClick={() => selectStyle(style.id)}
-            title={style.id === 'satellite' ? 'Public satellite tiles not configured' : style.label}
+            title={
+              style.id === 'satellite'
+                ? 'Public satellite tiles not configured'
+                : style.id === 'dark'
+                  ? 'Dark map tiles with a darkened map fallback'
+                  : style.label
+            }
           >
             {style.label}
             {style.id === 'satellite' && <span className="style-unavailable">Unavailable</span>}
