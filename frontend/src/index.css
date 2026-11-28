@@ -815,6 +815,24 @@ button { cursor: pointer; }
 .weather-charts article { min-width: 0; }
 .weather-popup span { display: block; }
 
+.leaflet-dark-fallback-tiles {
+  filter: brightness(0.72) invert(1) hue-rotate(180deg) saturate(0.55);
+}
+.map-style-fallback {
+  position: absolute;
+  z-index: 600;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #274159;
+  border-radius: 9px;
+  color: #b6c4d4;
+  background: rgba(9, 24, 39, 0.96);
+  padding: 8px 10px;
+  font-size: 10px;
+  text-align: center;
+}
+
 .saved-locations-layout,
 .alerts-layout {
   display: grid;

@@ -72,6 +72,11 @@ export default function MapView() {
   const [pointWeather, setPointWeather] = useState(null)
   const [mapError, setMapError] = useState(null)
   const [trafficData, setTrafficData] = useState({ flow: [], incidents: [], unavailable: false, loaded: false })
+  const [darkTilesUnavailable, setDarkTilesUnavailable] = useState(false)
+
+  useEffect(() => {
+    setDarkTilesUnavailable(false)
+  }, [mapState.mapStyle])
 
   useEffect(() => {
     if (!mapState.activeLayers.includes('traffic') || !mapState.mapCenter) {
@@ -140,7 +145,8 @@ export default function MapView() {
     }
   }
 
-  const provider = mapState.mapStyle === 'satellite'
+  const usingDarkFallback = mapState.mapStyle === 'dark' && darkTilesUnavailable
+  const provider = mapState.mapStyle === 'satellite' || usingDarkFallback
     ? tileProviders.standard
     : tileProviders[mapState.mapStyle] || tileProviders.standard
 
@@ -153,9 +159,17 @@ export default function MapView() {
         className="leaflet-map"
       >
         <TileLayer
-          key={mapState.mapStyle}
+          key={`${mapState.mapStyle}-${usingDarkFallback}`}
           url={provider.url}
           attribution={provider.attribution}
+          className={usingDarkFallback ? 'leaflet-dark-fallback-tiles' : undefined}
+          eventHandlers={{
+            tileerror: () => {
+              if (mapState.mapStyle === 'dark' && !usingDarkFallback) {
+                setDarkTilesUnavailable(true)
+              }
+            },
+          }}
         />
         <MapStateController mapState={mapState} />
         <MapControls
@@ -226,6 +240,11 @@ export default function MapView() {
       </MapContainer>
       {mapState.mapStyle === 'satellite' && (
         <div className="satellite-unavailable">Satellite tiles unavailable: no public provider configured</div>
+      )}
+      {usingDarkFallback && (
+        <div className="map-style-fallback" role="status">
+          Dark tile provider unavailable; using darkened OpenStreetMap tiles.
+        </div>
       )}
       {mapState.actionErrors?.length > 0 && (
         <div className="map-action-errors" role="alert">
